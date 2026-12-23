@@ -132,6 +132,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        updates = new AppUpdates(this);
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         getWindow().getDecorView().postDelayed(() -> {
             if (!isFinishing() && !isDestroyed() && ((RadonApplication)getApplication()).migrationPending)
@@ -226,8 +227,16 @@ public final class MainActivity extends Activity {
         render();
     }
 
+    private AppUpdates updates;
+
+    @Override protected void onPause() {
+        updates.pause();
+        super.onPause();
+    }
+
     @Override protected void onResume() {
         super.onResume();
+        updates.resume();
         session.refreshNotification();
     }
 
@@ -1948,6 +1957,13 @@ public final class MainActivity extends Activity {
         add(controls, action("Добавить виджет", false, true, this::pinWidget), 12);
         add(controls, action("Добавить плитку Android", false, true, this::addQuickTile), 8);
         add(content, controls, 14);
+
+        var updateCard = diagnosticCard();
+        updateCard.addView(label("Radon " + updates.version(), 17, WHITE, true));
+        engineSwitch(updateCard, "Автопроверка обновлений", "Раз в сутки при открытии приложения через GitHub.",
+                updates.automatic(), true, updates::automatic);
+        add(updateCard, action("Проверить обновления", false, true, () -> updates.check(true)), 12);
+        add(content, updateCard, 14);
     }
 
     private boolean canScan() {

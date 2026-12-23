@@ -50,8 +50,8 @@ android {
         applicationId 'app.radon'
         minSdk 26
         targetSdk 35
-        versionCode 26
-        versionName '0.10.9'
+        versionCode 27
+        versionName '0.11.0'
         ndk { abiFilters 'arm64-v8a' }
     }
     signingConfigs {
@@ -94,6 +94,7 @@ tasks.matching { it.name in ['preReleaseBuild', 'validateSigningRelease'] }.conf
 }
 
 dependencies {
+    implementation 'androidx.core:core:1.13.1'
     implementation 'com.wireguard.android:tunnel:1.0.20260102'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'com.google.zxing:core:3.5.3'
