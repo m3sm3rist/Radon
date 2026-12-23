@@ -1,0 +1,11 @@
+<resources>
+    <string name="multi_hop">Multi-Hop</string>
+    <string name="app_search">Поиск приложений</string>
+    <string name="vpn_disconnected">VPN отключён</string>
+    <string name="traffic_total">Принято %1$s · отправлено %2$s</string>
+    <string name="connection_count">Подключений: %1$d</string>
+    <string name="notification_rates">Вход %1$s/с · выход %2$s/с</string>
+    <string name="notification_total">За сессию · %1$s</string>
+    <string name="radon_widget">Radon VPN</string>
+    <string name="radon_widget_description">Включает и выключает VPN Radon</string>
+</resources>

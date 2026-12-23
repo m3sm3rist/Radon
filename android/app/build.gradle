@@ -1,0 +1,101 @@
+plugins {
+    id 'com.android.application' version '8.9.3'
+}
+
+def scannerSource = rootProject.layout.projectDirectory.dir('../core')
+def scannerOutput = layout.buildDirectory.dir('generated/warpScanner')
+def goCache = layout.buildDirectory.dir('goCache')
+def buildScanner = tasks.register('buildWarpScanner') {
+    inputs.files(fileTree(scannerSource.asFile) { include '**/*.go', 'go.mod', 'go.sum' })
+    outputs.dir(scannerOutput)
+    doLast {
+        def binary = scannerOutput.get().file('arm64-v8a/libradon_scan.so').asFile
+        binary.parentFile.mkdirs()
+        def build = providers.exec {
+            workingDir scannerSource.asFile
+            environment 'GOOS', 'android'
+            environment 'GOARCH', 'arm64'
+            environment 'CGO_ENABLED', '0'
+            environment 'GOCACHE', goCache.get().asFile.absolutePath
+            ignoreExitValue = true
+            commandLine 'go', 'build', '-buildmode=pie', '-trimpath', '-ldflags=-s -w',
+                    '-o', binary.absolutePath, '.'
+        }
+        if (build.result.get().exitValue != 0) {
+            throw new GradleException(build.standardError.asText.get().trim())
+        }
+    }
+}
+
+// Release credentials are supplied locally or by CI. Debug signing is never used here.
+def releaseKeys = ['RADON_ANDROID_STORE_FILE', 'RADON_ANDROID_STORE_PASSWORD',
+                   'RADON_ANDROID_KEY_ALIAS', 'RADON_ANDROID_KEY_PASSWORD']
+def releaseSigning = releaseKeys.collectEntries { key -> [(key): providers.environmentVariable(key).orNull] }
+def missingReleaseKeys = releaseKeys.findAll { !releaseSigning[it]?.trim() }
+def verifyReleaseSigning = tasks.register('verifyRadonReleaseSigning') {
+    doLast {
+        if (!missingReleaseKeys.isEmpty()) {
+            throw new GradleException('Missing release signing variables: ' + missingReleaseKeys.join(', '))
+        }
+        if (!rootProject.file(releaseSigning.RADON_ANDROID_STORE_FILE).isFile()) {
+            throw new GradleException('RADON_ANDROID_STORE_FILE must point to the release keystore')
+        }
+    }
+}
+
+android {
+    namespace 'app.radon'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.radon'
+        minSdk 26
+        targetSdk 35
+        versionCode 26
+        versionName '0.10.9'
+        ndk { abiFilters 'arm64-v8a' }
+    }
+    signingConfigs {
+        radonRelease {
+            if (missingReleaseKeys.isEmpty()) {
+                storeFile rootProject.file(releaseSigning.RADON_ANDROID_STORE_FILE)
+                storePassword releaseSigning.RADON_ANDROID_STORE_PASSWORD
+                keyAlias releaseSigning.RADON_ANDROID_KEY_ALIAS
+                keyPassword releaseSigning.RADON_ANDROID_KEY_PASSWORD
+            }
+        }
+    }
+    buildTypes {
+        release {
+            debuggable false
+            signingConfig signingConfigs.radonRelease
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+        coreLibraryDesugaringEnabled true
+    }
+    sourceSets.main.jniLibs.srcDir(scannerOutput)
+    packaging {
+        jniLibs {
+            // The scanner is executed from the APK's installed native library directory.
+            useLegacyPackaging true
+            excludes += ['**/libwg-quick.so', '**/libwg.so']
+            keepDebugSymbols += ['**/libradon_scan.so']
+        }
+    }
+}
+
+tasks.named('preBuild').configure { dependsOn(buildScanner) }
+tasks.matching { it.name in ['preReleaseBuild', 'validateSigningRelease'] }.configureEach {
+    dependsOn(verifyReleaseSigning)
+}
+
+dependencies {
+    implementation 'com.wireguard.android:tunnel:1.0.20260102'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'com.google.zxing:core:3.5.3'
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
+}

@@ -1,0 +1,20 @@
+.build/
+dist/
+.DS_Store
+
+# Local credentials and release material
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.conf
+*.apk
+*.aab
+local.properties
+key.properties
+keystore.properties
+*-account.json
+proxies.json

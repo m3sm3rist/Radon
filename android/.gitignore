@@ -1,0 +1,11 @@
+.gradle/
+**/build/
+local.properties
+.idea/
+
+# Keep signing material out of source archives and VCS.
+*.jks
+*.keystore
+*.p12
+keystore.properties
+key.properties

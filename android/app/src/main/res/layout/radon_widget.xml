@@ -1,0 +1,12 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_button"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:contentDescription="@string/radon_widget_description">
+    <ImageView android:id="@+id/widget_backdrop"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:importantForAccessibility="no" android:scaleType="fitXY"
+        android:src="@drawable/widget_background" />
+    <ImageView android:id="@+id/widget_icon"
+        android:layout_width="30dp" android:layout_height="30dp" android:layout_gravity="center"
+        android:importantForAccessibility="no" android:src="@drawable/ic_vpn_power" />
+</FrameLayout>

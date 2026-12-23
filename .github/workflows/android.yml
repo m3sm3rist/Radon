@@ -1,0 +1,84 @@
+name: Android
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: go -C core test ./...
+      - run: ./android/gradlew -p android :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Radon-debug-arm64
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') && vars.RADON_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Sign and verify APK
+        env:
+          RADON_ANDROID_KEYSTORE_BASE64: ${{ secrets.RADON_ANDROID_KEYSTORE_BASE64 }}
+          RADON_ANDROID_STORE_PASSWORD: ${{ secrets.RADON_ANDROID_STORE_PASSWORD }}
+          RADON_ANDROID_KEY_ALIAS: ${{ secrets.RADON_ANDROID_KEY_ALIAS }}
+          RADON_ANDROID_KEY_PASSWORD: ${{ secrets.RADON_ANDROID_KEY_PASSWORD }}
+          RADON_ANDROID_CERT_SHA256: ${{ vars.RADON_ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export RADON_ANDROID_STORE_FILE="$RUNNER_TEMP/radon.jks"
+          trap 'rm -f "$RADON_ANDROID_STORE_FILE"' EXIT
+          printf '%s' "$RADON_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RADON_ANDROID_STORE_FILE"
+          unset RADON_ANDROID_KEYSTORE_BASE64
+          bash android/tools/publish-release.sh
+          cd dist
+          apk=Radon-Android-arm64-release.apk
+          test "v$(apkanalyzer manifest version-name "$apk")" = "$GITHUB_REF_NAME"
+          sha256sum "$apk" > SHA256SUMS
+      - name: Publish verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            --title "Radon ${GITHUB_REF_NAME#v}" dist/Radon-Android-arm64-release.apk dist/SHA256SUMS

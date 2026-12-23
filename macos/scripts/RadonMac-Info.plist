@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Radon</string>
+    <key>CFBundleDisplayName</key>
+    <string>Radon</string>
+    <key>CFBundleIdentifier</key>
+    <string>app.radon.mac</string>
+    <key>CFBundleExecutable</key>
+    <string>RadonMac</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.10.9</string>
+    <key>CFBundleVersion</key>
+    <string>26</string>
+    <key>CFBundleIconFile</key>
+    <string>Radon.icns</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Radon использует локальную сеть, когда вы включаете раздачу WARP по Wi-Fi.</string>
+</dict>
+</plist>

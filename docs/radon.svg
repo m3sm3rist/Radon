@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 270" role="img" aria-label="Radon — WARP для Android и macOS">
+ <defs>
+  <linearGradient id="bg" x2="1" y2=".3"><stop stop-color="#111718"/><stop offset="1" stop-color="#1b3229"/></linearGradient>
+  <linearGradient id="wave" x2="1" y2="0"><stop stop-color="#89f49d" stop-opacity="0"/><stop offset="1" stop-color="#89f49d" stop-opacity=".46"/></linearGradient>
+  <clipPath id="frame"><rect width="1120" height="270" rx="32"/></clipPath>
+ </defs>
+ <g clip-path="url(#frame)">
+  <rect width="1120" height="270" fill="url(#bg)"/>
+  <path d="M385 270 C715 270 655 40 900 99 S1085 47 1160 -25 V270Z" fill="url(#wave)"/>
+  <path d="M465 270 C750 266 745 101 905 145 S1080 111 1150 23 V270Z" fill="#121d1b" opacity=".66"/>
+  <path d="M475 270 C720 267 765 88 910 145 S1080 111 1150 23" fill="none" stroke="url(#wave)" stroke-width="2"/>
+  <g transform="translate(66 75) scale(2.5)" fill="#8bee9b">
+   <path d="M4 24A20 20 0 0 1 14 6.68L21 18.8A6 6 0 0 0 18 24ZM34 6.68A20 20 0 0 1 44 24H30A6 6 0 0 0 27 18.8ZM34 41.32A20 20 0 0 1 14 41.32L21 29.2A6 6 0 0 0 27 29.2Z"/>
+   <circle cx="24" cy="24" r="4"/>
+  </g>
+  <g font-family="Helvetica,Arial,sans-serif"><text x="217" y="146" font-size="90" font-weight="700" fill="#f3f8f6" letter-spacing="-4">Radon</text>
+  <text x="222" y="193" font-size="25" fill="#b9cdc3">WARP для Android и macOS</text></g>
+ </g>
+</svg>

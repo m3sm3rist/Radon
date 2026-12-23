@@ -1,0 +1,9 @@
+IP Geolocation by DB-IP.com
+DB-IP Country Lite, November 2026
+https://db-ip.com/db/download/ip-to-country-lite
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+CSV mirror: https://github.com/sapics/ip-location-db/releases/download/latest/dbip-country.csv
+Source CSV SHA-256: d39407a187a5fda054bd3764f2a0d03408b9ca03f03b39e7f36f7efcf11454c1
+Radon repacks country ranges into a binary table for local lookups.
