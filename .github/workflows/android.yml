@@ -25,8 +25,8 @@ jobs:
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
       - run: go -C core test ./...
       - run: ./android/gradlew -p android :app:assembleDebug
       - uses: actions/upload-artifact@v4
@@ -55,8 +55,8 @@ jobs:
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
       - name: Sign and verify APK
         env:
           RADON_ANDROID_KEYSTORE_BASE64: ${{ secrets.RADON_ANDROID_KEYSTORE_BASE64 }}
@@ -74,7 +74,7 @@ jobs:
           bash android/tools/publish-release.sh
           cd dist
           apk=Radon-Android-arm64-release.apk
-          test "v$(apkanalyzer manifest version-name "$apk")" = "$GITHUB_REF_NAME"
+          test "v$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest version-name "$apk")" = "$GITHUB_REF_NAME"
           sha256sum "$apk" > SHA256SUMS
       - name: Publish verified release
         env:
