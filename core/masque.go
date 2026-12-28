@@ -159,7 +159,10 @@ func dialMasqueH2(ctx context.Context, socket net.Conn, config *tls.Config) (*co
 	if secured.ConnectionState().NegotiatedProtocol != "h2" {
 		return nil, nil, errors.New("MASQUE server did not negotiate HTTP/2")
 	}
-	transport := &http2.Transport{}
+	transport, err := http2.ConfigureTransports(&http.Transport{})
+	if err != nil {
+		return nil, nil, masqueConnectError{err}
+	}
 	h2, err := transport.NewClientConn(secured)
 	if err != nil {
 		return nil, nil, masqueConnectError{err}

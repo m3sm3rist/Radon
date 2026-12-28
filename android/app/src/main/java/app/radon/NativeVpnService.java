@@ -60,6 +60,9 @@ public final class NativeVpnService extends VpnService {
         final AwgPreset preset;
         final TunnelMtu mtu;
         final Target target;
+        NetworkScores scores;
+        volatile boolean pathFailure;
+        int keepalive = 25;
         final boolean adaptive;
         final AtomicBoolean checkHealth = new AtomicBoolean();
         final ConcurrentLinkedQueue<String> toolCommands = new ConcurrentLinkedQueue<>();
@@ -145,7 +148,15 @@ public final class NativeVpnService extends VpnService {
         var mtu = TunnelMtu.resolve(this, adaptiveMtu, target.transport(),
                 RadonVpnNetwork.of(target.transport().tag, target.v6()).hasIPv6(),
                 adaptive == null ? null : adaptive.underlyingLink());
+        var scores = adaptive == null ? null : adaptive.scores();
+        if (scores != null) mtu = scores.tune(target, mtu);
         var run = new TunnelRun(target, routeSnapshot, mtu, adaptive != null);
+        run.scores = scores;
+        if (scores != null) {
+            run.keepalive = scores.keepalive(target);
+            session().diagnostics.record("Adaptive Engine 2.0", "MTU " + mtu.tun()
+                    + (target.transport() == Transport.MASQUE ? "" : " · Keepalive " + run.keepalive + " с"), false);
+        }
         active = run;
         session().effectiveMtu = mtu.tun();
         session().effectiveMssBudget = mtu.mssBudget();
@@ -238,7 +249,7 @@ public final class NativeVpnService extends VpnService {
                     .put("dns_host", encrypted ? dns.host() : "")
                     .put("dns_ip", dns.address()).put("proxy", run.settings.proxy())
                     .put("awg_preset", run.preset.id).put("mtu", run.mtu.tun()).put("mss_budget", run.mtu.mssBudget())
-                    .put("adaptive_engine", run.adaptive);
+                    .put("adaptive_engine", run.adaptive).put("keepalive", run.keepalive);
             // Size-check before launching the child; the URI never appears in argv or on disk.
             byte[] routeConfig = network.toString().getBytes(StandardCharsets.UTF_8);
             if (routeConfig.length > 256 * 1024) throw new IOException("VPN route configuration exceeds size limit");
@@ -292,10 +303,31 @@ public final class NativeVpnService extends VpnService {
                     } else if (line.startsWith("EXIT ") || line.startsWith("LAN ")) {
                         String reply = line;
                         main.post(() -> toolReply(run, reply));
+                    } else if (line.startsWith("SAMPLE ")) {
+                        String[] sample = line.split(" ");
+                        if (sample.length != 6) continue;
+                        int web = Integer.parseInt(sample[1]);
+                        int ping = Integer.parseInt(sample[2]);
+                        int loss = Integer.parseInt(sample[3]);
+                        int jitter = Integer.parseInt(sample[4]);
+                        int safe = Integer.parseInt(sample[5]);
+                        main.post(() -> {
+                            if (active != run || run.stopping || run.scores == null) return;
+                            int score = run.scores.record(run.target, true, Math.max(ping, web / 4), loss, jitter, safe);
+                            session().diagnostics.record("Adaptive Engine 2.0", "HTTPS " + web + " мс · DNS "
+                                    + (loss == 100 ? "без ответа" : ping + " мс · джиттер " + jitter + " мс")
+                                    + " · потери " + loss + "%" + (safe > 0 ? " · MTU " + safe : "")
+                                    + " · рейтинг " + score, false);
+                        });
                     } else if (line.startsWith("HEALTH ")) {
                         String health = line.substring(7);
                         main.post(() -> handleHealth(run, health));
                     } else if (line.startsWith("ERROR ")) {
+                        run.pathFailure = switch (line) {
+                            case "ERROR WG_HANDSHAKE", "ERROR WARP_DATA", "ERROR MASQUE_TCP",
+                                    "ERROR MASQUE_CONNECT", "ERROR MASQUE_DATA" -> true;
+                            default -> false;
+                        };
                         fail(run, switch (line) {
                             case "ERROR ROUTING" -> "WARP подключён. Не удалось настроить маршрутизацию Multi-Hop";
                             case "ERROR PROXY_DNS" -> "WARP подключён. Не удалось разрешить имя прокси через WARP";
@@ -462,7 +494,10 @@ public final class NativeVpnService extends VpnService {
         if (active != run || run.stopping || adaptive == null) return;
         switch (status) {
             case "WARP_UP" -> session().diagnostics.record("Adaptive Engine", "HTTPS через WARP подтверждён", false);
-            case "WARP_DOWN" -> recoverOrStop(run, "Две HTTPS-проверки через WARP без ответа");
+            case "WARP_DOWN" -> {
+                run.pathFailure = true;
+                recoverOrStop(run, "Две HTTPS-проверки через WARP без ответа");
+            }
             case "PROXY_UP" -> session().nativeProxyHealth(this, "");
             case "PROXY_DNS" -> session().nativeProxyHealth(this, "Прокси недоступен · DNS не разрешил имя");
             case "PROXY_TCP" -> session().nativeProxyHealth(this, "Прокси недоступен · TCP не подтвердился");
@@ -475,7 +510,10 @@ public final class NativeVpnService extends VpnService {
     private void recoverOrStop(TunnelRun run, String reason) {
         if (active != run || run.stopping) return;
         boolean recovery = adaptive != null && !closing && hasRetainedTun() && prepare(this) == null;
-        if (recovery) session().nativeRecovering(this, reason);
+        if (run.scores != null && run.pathFailure) run.scores.record(run.target, false, 0, 100, 0, 0);
+        if (recovery) {
+            session().nativeRecovering(this, reason);
+        }
         stopTunnel(run, reason, recovery);
     }
 

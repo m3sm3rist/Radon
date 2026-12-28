@@ -293,7 +293,11 @@ func runAWGTunnel(ctx context.Context, iface *routeDevice, udp *net.UDPConn, end
 	if proto == "awg" {
 		config += presetProfile(proto, iface.config.AWGPreset).obfuscationConfig()
 	}
-	config += fmt.Sprintf("public_key=%x\nendpoint=%s\nallowed_ip=0.0.0.0/0\npersistent_keepalive_interval=25\n", peer[:], endpoint)
+	keepalive := 25
+	if iface.config.Adaptive && (iface.config.Keepalive == 15 || iface.config.Keepalive == 20) {
+		keepalive = iface.config.Keepalive
+	}
+	config += fmt.Sprintf("public_key=%x\nendpoint=%s\nallowed_ip=0.0.0.0/0\npersistent_keepalive_interval=%d\n", peer[:], endpoint, keepalive)
 	if profile.IPv6 != "" {
 		config += "allowed_ip=::/0\n"
 	}

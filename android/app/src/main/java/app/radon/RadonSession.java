@@ -335,6 +335,11 @@ final class RadonSession {
                 loadWarpAccount();
                 show(Phase.SCANNING, "");
                 results = WarpScanner.comparePresets(context, List.copyOf(sample), text -> scanTrace("AWG", text));
+                if (adaptiveOptions().enabled()) {
+                    var history = new NetworkScores(context, null);
+                    results = new java.util.ArrayList<>(results);
+                    results.sort(java.util.Comparator.comparingDouble(history::presetScore).reversed());
+                }
             } catch (Exception | LinkageError error) {
                 failure = describe(error);
             }
@@ -532,8 +537,10 @@ final class RadonSession {
                     show(Phase.SCANNING, "");
                     WarpScanner.Result result = WarpScanner.scan(context, protocol, expanded, preset,
                             text -> scanTrace("Сканер", text));
+                    var ranked = engine.enabled() ? new NetworkScores(context, null).rank(result.endpoints(), protocol, preset)
+                            : result.endpoints();
                     main.post(() -> {
-                        endpoints = result.endpoints();
+                        endpoints = ranked;
                         scanMillis = result.elapsedMillis();
                         endpointScanPreset = preset;
                         selected = endpoints.isEmpty() ? null : endpoints.get(0);
@@ -555,7 +562,7 @@ final class RadonSession {
                         show(Phase.IDLE, result.failure(), true);
                         return;
                     }
-                    endpoint = result.endpoints().get(0);
+                    endpoint = ranked.get(0);
                 }
                 if (!connect) {
                     show(Phase.IDLE, "");

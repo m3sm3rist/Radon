@@ -631,7 +631,7 @@ public final class MainActivity extends Activity {
         divider(features);
         features.addView(linkPage(Symbol.TOOLS, "Дополнительные функции", "Telegram, DNS, выходной IP и Wi-Fi", Tab.EXTRAS));
         divider(features);
-        features.addView(linkPage(Symbol.SPARK, "Adaptive Engine", session.phase == RadonSession.Phase.RECOVERING
+        features.addView(linkPage(Symbol.SPARK, "Adaptive Engine 2.0", session.phase == RadonSession.Phase.RECOVERING
                 ? "Восстанавливает соединение" : session.adaptiveOptions().enabled() ? "Автовосстановление включено" : "Автовосстановление выключено",
                 Tab.ADAPTIVE));
         add(content, features, 15);
@@ -816,7 +816,7 @@ public final class MainActivity extends Activity {
     }
 
     private void adaptiveEngine(LinearLayout content) {
-        content.addView(label("Adaptive Engine", 26, WHITE, true));
+        content.addView(label("Adaptive Engine 2.0", 26, WHITE, true));
         var options = session.adaptiveOptions();
         var rules = diagnosticCard();
         engineSwitch(rules, "Автовосстановление", "Проверяет WARP при смене сети и после обрывов.",
@@ -830,6 +830,7 @@ public final class MainActivity extends Activity {
         engineSwitch(rules, "Менять транспорт", "Разрешает переключение между транспортами с сохранёнными профилями.",
                 options.switchTransport(), canScan() && options.enabled(),
                 enabled -> session.setAdaptiveOptions(new AdaptiveEngine.Options(options.enabled(), options.switchPreset(), enabled)));
+        add(rules, label("Рейтинг учитывает HTTPS, потери, задержку, джиттер и обрывы за последние 7 дней. MTU уточняется при следующем подключении с Adaptive MTU.", 13, MUTED, false), 10);
         add(content, rules, 15);
         if (!canScan()) add(content, label("Отключите VPN, чтобы изменить правила восстановления.", 13, MUTED, false), 8);
         var status = diagnosticCard();
@@ -1327,25 +1328,23 @@ public final class MainActivity extends Activity {
 
         var list = card();
         var rows = new java.util.ArrayList<AppRow>();
-        for (var app : RoutingSettings.apps(this)) {
-            var route = session.routing.route(app.packageName());
-            String current = route == RoutingSettings.Route.PROXY && !session.routing.multiHop()
-                    ? "WARP · прокси выключен" : route.label;
-            var separator = new View(this);
-            separator.setBackgroundColor(BORDER);
-            list.addView(separator, MATCH, dp(1));
-            var icon = new ImageView(this);
-            icon.setImageDrawable(app.icon());
-            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            var entry = item(icon, app.name(), current, canScan() ? () -> chooseAppRoute(app) : null);
-            list.addView(entry);
-            rows.add(new AppRow(entry, separator, (app.name() + " " + app.packageName()).toLowerCase(Locale.ROOT)));
-        }
-        var empty = label("Приложения не найдены", 14, MUTED, false);
+        var empty = label("Загружаем приложения…", 14, MUTED, false);
         add(content, list, 10);
         add(content, empty, 10);
-        filterApps(rows, list, empty);
+        int request = ++appRequest;
+        Runnable display = () -> appendApps(request, rows, list, empty);
+        if (cachedApps == null || SystemClock.elapsedRealtime() - appsLoaded > 120_000) {
+            var context = getApplicationContext();
+            new Thread(() -> {
+                var apps = RoutingSettings.apps(context);
+                runOnUiThread(() -> {
+                    if (request != appRequest || isDestroyed()) return;
+                    cachedApps = apps;
+                    appsLoaded = SystemClock.elapsedRealtime();
+                    display.run();
+                });
+            }, "Radon-apps").start();
+        } else list.post(display);
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
@@ -1369,7 +1368,39 @@ public final class MainActivity extends Activity {
         empty.setVisibility(found ? View.GONE : View.VISIBLE);
     }
 
-    private void chooseAppRoute(RoutingSettings.App app) {
+    private java.util.List<RoutingSettings.App> cachedApps;
+    private long appsLoaded;
+    private int appRequest;
+
+    private String routeLabel(RoutingSettings.App app) {
+        var route = session.routing.route(app.packageName());
+        return route == RoutingSettings.Route.PROXY && !session.routing.multiHop()
+                ? "WARP · прокси выключен" : route.label;
+    }
+
+    private void appendApps(int request, java.util.List<AppRow> rows, LinearLayout list, TextView empty) {
+        if (request != appRequest || !list.isAttachedToWindow()) return;
+        int end = Math.min(rows.size() + 8, cachedApps.size());
+        for (int i = rows.size(); i < end; i++) {
+            var app = cachedApps.get(i);
+            var separator = new View(this);
+            separator.setBackgroundColor(BORDER);
+            list.addView(separator, MATCH, dp(1));
+            var icon = new ImageView(this);
+            icon.setImageDrawable(app.icon());
+            icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            var subtitle = label(routeLabel(app), 13, MUTED, false);
+            var entry = item(icon, label(app.name(), 15, WHITE, true), subtitle,
+                    canScan() ? () -> chooseAppRoute(app, subtitle) : null);
+            list.addView(entry);
+            rows.add(new AppRow(entry, separator, (app.name() + " " + app.packageName()).toLowerCase(Locale.ROOT)));
+        }
+        if (end == cachedApps.size()) empty.setText("Приложения не найдены");
+        else list.postOnAnimation(() -> appendApps(request, rows, list, empty));
+        filterApps(rows, list, empty);
+    }
+
+    private void chooseAppRoute(RoutingSettings.App app, TextView subtitle) {
         var choices = Build.VERSION.SDK_INT >= 29 ? RoutingSettings.Route.values()
                 : new RoutingSettings.Route[]{RoutingSettings.Route.WARP, RoutingSettings.Route.BYPASS};
         var labels = new String[choices.length];
@@ -1384,8 +1415,8 @@ public final class MainActivity extends Activity {
                         session.routing.setRoute(app.packageName(), choices[which]);
                         session.diagnostics.record("Маршруты", "Изменено правило приложения · " + choices[which].label, false);
                     }
+                    subtitle.setText(routeLabel(app));
                     dialog.dismiss();
-                    render();
                 }).setNegativeButton("Отмена", null).show();
     }
 
@@ -2104,13 +2135,17 @@ public final class MainActivity extends Activity {
     }
 
     private View item(View icon, TextView title, String subtitle, Runnable callback) {
+        return item(icon, title, label(subtitle, 13, MUTED, false), callback);
+    }
+
+    private View item(View icon, TextView title, TextView subtitle, Runnable callback) {
         var item = row();
         item.setMinimumHeight(dp(65));
         item.setPadding(dp(15), dp(10), dp(14), dp(10));
         item.addView(icon, dp(32), dp(32));
         var details = column();
         details.addView(title);
-        add(details, label(subtitle, 13, MUTED, false), 3);
+        add(details, subtitle, 3);
         var weight = new LinearLayout.LayoutParams(0, WRAP, 1);
         weight.leftMargin = dp(12);
         item.addView(details, weight);
@@ -2326,6 +2361,7 @@ public final class MainActivity extends Activity {
     }
 
     private final class ConnectionTrack extends View {
+        private final Path shineClip = new Path();
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RadonMotion.Scalar progress = new RadonMotion.Scalar(0, this::invalidate);
         private long began;
@@ -2379,7 +2415,9 @@ public final class MainActivity extends Activity {
             if (moving && isShown()) {
                 float travel = (SystemClock.uptimeMillis() - began) % 1500L / 1500f;
                 canvas.save();
-                canvas.clipRect(radius, 0, filled - radius, getHeight());
+                shineClip.rewind();
+                shineClip.addRoundRect(0, 0, filled, getHeight(), radius, radius, Path.Direction.CW);
+                canvas.clipPath(shineClip);
                 canvas.translate((filled + width / 4f) * travel - width / 4f, 0);
                 paint.setShader(shimmer);
                 canvas.drawRect(0, 0, width / 4f, getHeight(), paint);

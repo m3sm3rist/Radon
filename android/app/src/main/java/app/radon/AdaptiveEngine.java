@@ -105,16 +105,26 @@ final class AdaptiveEngine implements AutoCloseable {
         return networks.size() == 1 ? networks.values().iterator().next() : null;
     }
 
+    private NetworkScores history;
+
+    NetworkScores scores() {
+        var link = underlyingLink();
+        if (history == null || link != null) history = new NetworkScores(vpn, link);
+        return history;
+    }
+
     private void fillPlan() {
+        var ranking = scores();
         tried.clear();
         Mode mode = new Mode(anchor.transport(), anchor.preset());
         plan.add(new Step(mode, anchor.endpoint()));
         if (mode.transport() == session.transport && (mode.transport() != Transport.AMNEZIA || mode.preset() == session.endpointScanPreset)) {
-            session.endpoints.stream().filter(endpoint -> !sameEndpoint(endpoint, anchor.endpoint())).limit(2)
+            ranking.rank(session.endpoints, mode.transport(), mode.preset()).stream().filter(endpoint -> !sameEndpoint(endpoint, anchor.endpoint())).limit(2)
                     .forEach(endpoint -> plan.add(new Step(mode, endpoint)));
         }
         plan.add(new Step(mode, null));
         fallbackModes(mode, options, session.awgPreset, session.hasAccount, session.hasMasqueAccount)
+                .stream().sorted(java.util.Comparator.comparingInt(ranking::modeScore).reversed())
                 .forEach(fallback -> plan.add(new Step(fallback, null)));
     }
 
@@ -212,7 +222,7 @@ final class AdaptiveEngine implements AutoCloseable {
                 scan = null;
                 session.diagnostics.record("Adaptive Engine", detail.isEmpty()
                         ? "Найдено резервных адресов: " + found.size() : detail, !detail.isEmpty());
-                var fresh = found.stream().filter(endpoint -> !tried.contains(new Tried(mode, endpoint.address(), endpoint.variant())))
+                var fresh = scores().rank(found, mode.transport(), mode.preset()).stream().filter(endpoint -> !tried.contains(new Tried(mode, endpoint.address(), endpoint.variant())))
                         .limit(2).collect(java.util.stream.Collectors.toList());
                 for (int i = fresh.size() - 1; i >= 0; i--) plan.addFirst(new Step(mode, fresh.get(i)));
                 schedule(350);

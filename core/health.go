@@ -13,6 +13,7 @@ func (r *routeDevice) monitorHealth() {
 	warp := warpDialer{ip: ip, register: r.registerSocket}
 	timer := time.NewTimer(2 * time.Second)
 	defer timer.Stop()
+	var lastSample time.Time
 	misses := 0
 	warpState, proxyState := "", ""
 	for {
@@ -24,7 +25,12 @@ func (r *routeDevice) monitorHealth() {
 		}
 
 		next := 25 * time.Second
+		started := time.Now()
 		if checkWarp(r.ctx, warp) {
+			if time.Since(lastSample) >= 2*time.Minute {
+				lastSample = time.Now()
+				go r.samplePath(warp, time.Since(started))
+			}
 			misses = 0
 			if warpState != "WARP_UP" {
 				if r.control.send("HEALTH WARP_UP") != nil {

@@ -99,7 +99,11 @@ final class RoutingSettings {
         for (var entry : manager.queryIntentActivities(launcher, 0)) {
             String name = entry.activityInfo.packageName;
             if (!name.equals(context.getPackageName()) && seen.add(name)) {
-                apps.add(new App(entry.loadLabel(manager).toString(), name, entry.loadIcon(manager)));
+                try {
+                    apps.add(new App(entry.loadLabel(manager).toString(), name, entry.loadIcon(manager)));
+                } catch (RuntimeException removed) {
+                    // Packages can disappear during enumeration.
+                }
             }
         }
         apps.sort(Comparator.comparing(app -> app.name().toLowerCase(Locale.getDefault())));

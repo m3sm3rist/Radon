@@ -45,6 +45,7 @@ type routeConfig struct {
 	Proxy     string          `json:"proxy"`
 	AWGPreset string          `json:"awg_preset"`
 	MTU       int             `json:"mtu"`
+	Keepalive int             `json:"keepalive"`
 	MSSBudget int             `json:"mss_budget"`
 	Adaptive  bool            `json:"adaptive_engine"`
 }
